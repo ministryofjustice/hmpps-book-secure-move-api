@@ -475,6 +475,26 @@ RSpec.describe SubjectAccessRequestsController do
           end
         end
 
+        context 'when profiles are created around the fromDate' do
+          let(:params) { { prn: 'test', fromDate: '2024-01-01', toDate: '2024-12-31' } }
+          let(:start_of_from_date) { Time.zone.local(2024, 1, 1, 0, 0, 0) }
+          let(:end_of_day_before) { Time.zone.local(2023, 12, 31, 23, 59, 59) }
+          let!(:person) { create(:person_without_profiles, prison_number: 'test', created_at: Time.zone.local(2023, 1, 1)) }
+          let!(:profile_before_from_date) { create(:profile, person:, created_at: end_of_day_before) }
+          let!(:profile_on_from_date) { create(:profile, person:, created_at: start_of_from_date) }
+          let(:content) { JSON.parse(response.body, symbolize_names: true)[:content] }
+
+          before do
+            get_sar
+          end
+
+          it 'includes profiles created from the start of the fromDate, but not before it' do
+            profile_ids = content.dig(0, :data, :relationships, :profiles).map { _1.dig(:data, :id) }
+
+            expect(profile_ids).to eq([profile_on_from_date.id])
+          end
+        end
+
         context 'when framework responses have been answered with empty values' do
           let!(:person) { create(:person_without_profiles, prison_number: 'test') }
           let(:per) { create(:person_escort_record, profile: create(:profile, person:)) }
