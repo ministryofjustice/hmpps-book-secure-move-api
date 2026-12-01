@@ -54,7 +54,7 @@ private
 
   def serialize_person(person)
     relationships = {
-      profiles: person.profiles.where(created_at: before_to_date).map { |p| serialize_profile(p) },
+      profiles: person.profiles.where(created_at: in_range).order(:created_at).map { |p| serialize_profile(p) },
       moves: moves_for(person).map { |m| serialize_move(m) },
       events: person.generic_events.map { |e| serialize_event(e) },
     }
