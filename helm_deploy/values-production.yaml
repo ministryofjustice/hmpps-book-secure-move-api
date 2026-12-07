@@ -31,7 +31,7 @@ generic-service:
     SERVE_API_DOCS: "false"
     SERVER_FQDN: "api.bookasecuremove.service.justice.gov.uk"
     WEB_CONCURRENCY: "1"
-    FEATURE_FLAG_CROSS_SUPPLIER_NOTIFICATIONS_SUPPLIERS: "serco"
+    FEATURE_FLAG_CROSS_SUPPLIER_NOTIFICATIONS_SUPPLIERS: "none"
 
   # Pre-existing kubernetes secrets to load as environment variables in the deployment.
   # namespace_secrets:
