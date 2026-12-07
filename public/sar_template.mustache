@@ -174,18 +174,16 @@
                                     {{#attributes}}
                                         <table class="data-table">
                                             <tr>
-                                                <td class="data-column-20">Event type</td>
-                                                <td class="data-column-20">Classification</td>
-                                                <td class="data-column-20">Occurred at</td>
-                                                <td class="data-column-20">Recorded at</td>
-                                                <td class="data-column-20">Created by</td>
+                                                <td class="data-column-25">Event type</td>
+                                                <td class="data-column-25">Classification</td>
+                                                <td class="data-column-25">Occurred at</td>
+                                                <td class="data-column-25">Recorded at</td>
                                             </tr>
                                             <tr>
                                                 <td>{{ event_type }}</td>
                                                 <td>{{ classification }}</td>
                                                 <td>{{ formatDate occurred_at }}</td>
                                                 <td>{{ formatDate recorded_at }}</td>
-                                                <td>{{optionalValue created_by}}</td>
                                             </tr>
                                         </table>
                                         <table class="summary-list">
