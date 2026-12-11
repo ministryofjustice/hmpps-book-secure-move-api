@@ -12,6 +12,9 @@ Sentry.init do |config|
     event
   end
 
+  # Remove ActiveRecord tracing to avoid logging database spans in Sentry
+  config.rails.tracing_subscribers.delete(Sentry::Rails::Tracing::ActiveRecordSubscriber)
+
   # This is the default value for this option, putting here for visiblity
   # This will remove the request body from the information sent to sentry
   config.send_default_pii = false
