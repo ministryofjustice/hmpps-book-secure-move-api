@@ -353,6 +353,7 @@ class Move < VersionedModel
       GenericEvent::PerPropertyChange,
       GenericEvent::MoveLodgingStart,
       GenericEvent::MoveLodgingEnd,
+      GenericEvent::PersonMoveVehicleBrokeDown,
     ].map(&:name))
 
     # This is more performant that doing an `OR` in SQL as the query planner gets confused by the lack of an index for the type column

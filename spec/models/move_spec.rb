@@ -953,6 +953,12 @@ RSpec.describe Move do
 
       it { is_expected.to match_array([important_event]) }
     end
+
+    context 'when there are vehicle broke down events' do
+      let!(:important_event) { create(:event_person_move_vehicle_broke_down, eventable: move) }
+
+      it { is_expected.to match_array([important_event]) }
+    end
   end
 
   describe '#vehicle_registration' do
