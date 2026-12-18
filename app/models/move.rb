@@ -384,6 +384,14 @@ class Move < VersionedModel
     from_location&.suppliers != to_location&.suppliers
   end
 
+  def cross_supplier_to_notifiable_location?
+    cross_supplier? && notifiable_cross_supplier_destination?
+  end
+
+  def notifiable_cross_supplier_destination?
+    to_location&.court?
+  end
+
   def billable?
     journeys.select(&:billable?).any?
   end

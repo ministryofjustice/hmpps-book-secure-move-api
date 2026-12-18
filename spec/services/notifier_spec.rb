@@ -33,7 +33,7 @@ RSpec.describe Notifier do
     let(:topic) { create(:move, date: Time.zone.today) }
 
     it 'queues a job with high priority' do
-      expect(PrepareMoveNotificationsJob).to have_been_enqueued.with(topic_id: topic.id, action_name:, queue_as: :notifications_high)
+      expect(PrepareMoveNotificationsJob).to have_been_enqueued.with(topic_id: topic.id, action_name:, queue_as: :notifications_high, removal_supplier_ids: nil)
     end
   end
 
@@ -41,7 +41,7 @@ RSpec.describe Notifier do
     let(:topic) { create(:move, date: Time.zone.tomorrow) }
 
     it 'queues a job medium priority' do
-      expect(PrepareMoveNotificationsJob).to have_been_enqueued.with(topic_id: topic.id, action_name:, queue_as: :notifications_medium)
+      expect(PrepareMoveNotificationsJob).to have_been_enqueued.with(topic_id: topic.id, action_name:, queue_as: :notifications_medium, removal_supplier_ids: nil)
     end
   end
 
@@ -49,7 +49,7 @@ RSpec.describe Notifier do
     let(:topic) { create(:move, date: Time.zone.today + 7) }
 
     it 'queues a job with low priority' do
-      expect(PrepareMoveNotificationsJob).to have_been_enqueued.with(topic_id: topic.id, action_name:, queue_as: :notifications_low)
+      expect(PrepareMoveNotificationsJob).to have_been_enqueued.with(topic_id: topic.id, action_name:, queue_as: :notifications_low, removal_supplier_ids: nil)
     end
   end
 

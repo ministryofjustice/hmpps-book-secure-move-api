@@ -59,6 +59,48 @@ RSpec.describe Api::MoveEventsController do
       end
     end
 
+    context 'when redirecting a cross-supplier move' do
+      let(:initial_supplier) { create(:supplier, :serco) }
+      let(:receiving_supplier) { create(:supplier, :geoamey) }
+      let(:other_supplier) { create(:supplier) }
+      let(:from_location) { create(:location, :prison, suppliers: [initial_supplier]) }
+
+      [
+        ['prison to the same supplier court', :prison, :court, :receiving_supplier, %w[cross_supplier_add]],
+        ['prison to a different supplier court', :prison, :court, :other_supplier, %w[cross_supplier_add cross_supplier_remove]],
+        ['court to prison', :court, :prison, :receiving_supplier, %w[cross_supplier_remove]],
+        ['prison to another prison', :prison, :prison, :receiving_supplier, %w[cross_supplier_remove]],
+        ['prison to the origin supplier prison', :prison, :prison, :initial_supplier, %w[cross_supplier_remove]],
+        ['court to another court with the same supplier', :court, :court, :receiving_supplier, []],
+        ['court to a different supplier court', :court, :court, :other_supplier, %w[cross_supplier_add cross_supplier_remove]],
+      ].each do |name, old_type, new_type, new_supplier, expected_actions|
+        context "when redirected from #{name}" do
+          let(:old_to_location) { create(:location, old_type, suppliers: [receiving_supplier]) }
+          let(:new_location) { create(:location, new_type, suppliers: [public_send(new_supplier)]) }
+          let(:move_trait) { old_type == :court ? :court_appearance : :prison_transfer }
+          let(:move) { create(:move, move_trait, from_location:, to_location: old_to_location) }
+          let(:attributes) do
+            { timestamp: '2020-04-23T18:25:43.511Z', move_type: new_type == :court ? 'court_appearance' : 'prison_transfer' }
+          end
+
+          it 'requests the appropriate cross-supplier notifications' do
+            expect(response).to have_http_status(:no_content)
+            expect(move.reload.to_location).to eq(new_location)
+            %w[cross_supplier_add cross_supplier_remove].each do |action|
+              expectation = expect(Notifier)
+              if expected_actions.include?(action)
+                args = { topic: move, action_name: action }
+                args[:removal_supplier_ids] = [receiving_supplier.id] if action == 'cross_supplier_remove'
+                expectation.to have_received(:prepare_notifications).once.with(**args)
+              else
+                expectation.not_to have_received(:prepare_notifications).with(hash_including(topic: move, action_name: action))
+              end
+            end
+          end
+        end
+      end
+    end
+
     context 'with an updated move type corresponding to the new location' do
       let(:new_location) { create(:location, :court) }
       let(:attributes) do
@@ -244,75 +286,75 @@ RSpec.describe Api::MoveEventsController do
           end
         end
       end
+    end
 
-      context 'when it becomes a cross-supplier move' do
-        let(:initial_supplier) { create(:supplier, :serco) }
-        let(:receiving_supplier) { create(:supplier, :geoamey) }
-        let(:from_location) { create(:location, :court, suppliers: [initial_supplier]) }
-        let(:old_to_location) { create(:location, :court, suppliers: [initial_supplier]) }
-        let(:new_location) { create(:location, :court, suppliers: [receiving_supplier]) }
-        let(:move) { create(:move, :court_appearance, from_location:, to_location: old_to_location) }
+    context 'when it becomes a cross-supplier move' do
+      let(:initial_supplier) { create(:supplier, :serco) }
+      let(:receiving_supplier) { create(:supplier, :geoamey) }
+      let(:from_location) { create(:location, :court, suppliers: [initial_supplier]) }
+      let(:old_to_location) { create(:location, :court, suppliers: [initial_supplier]) }
+      let(:new_location) { create(:location, :court, suppliers: [receiving_supplier]) }
+      let(:move) { create(:move, :court_appearance, from_location:, to_location: old_to_location) }
 
-        let(:before_post) do
-          # Pre-existing events to make sure we don't send new notifications for all of them
-          create(
-            :event_move_redirect,
-            eventable: move,
-            occurred_at: '2019-01-01',
-            recorded_at: '2019-01-01',
-            details: {
-              to_location_id: new_location.id,
-            },
-          )
-          create(
-            :event_move_redirect,
-            eventable: move,
-            occurred_at: '2019-01-02',
-            recorded_at: '2019-01-02',
-            details: {
-              to_location_id: old_to_location.id,
-            },
-          )
-        end
-
-        it 'sends a cross_supplier_move_add notification to the receiving supplier' do
-          expect(Notifier).to have_received(:prepare_notifications).once.with(topic: move, action_name: 'cross_supplier_add')
-        end
+      let(:before_post) do
+        # Pre-existing events to make sure we don't send new notifications for all of them
+        create(
+          :event_move_redirect,
+          eventable: move,
+          occurred_at: '2019-01-01',
+          recorded_at: '2019-01-01',
+          details: {
+            to_location_id: new_location.id,
+          },
+        )
+        create(
+          :event_move_redirect,
+          eventable: move,
+          occurred_at: '2019-01-02',
+          recorded_at: '2019-01-02',
+          details: {
+            to_location_id: old_to_location.id,
+          },
+        )
       end
 
-      context 'when it ceases to be a cross-supplier move' do
-        let(:initial_supplier) { create(:supplier, :serco) }
-        let(:receiving_supplier) { create(:supplier, :geoamey) }
-        let(:from_location) { create(:location, :court, suppliers: [initial_supplier]) }
-        let(:old_to_location) { create(:location, :court, suppliers: [receiving_supplier]) }
-        let(:new_location) { create(:location, :court, suppliers: [initial_supplier]) }
-        let(:move) { create(:move, :court_appearance, from_location:, to_location: old_to_location) }
+      it 'requests a cross-supplier add notification' do
+        expect(Notifier).to have_received(:prepare_notifications).once.with(topic: move, action_name: 'cross_supplier_add')
+      end
+    end
 
-        let(:before_post) do
-          # Pre-existing events to make sure we don't send new notifications for all of them
-          create(
-            :event_move_redirect,
-            eventable: move,
-            occurred_at: '2019-01-01',
-            recorded_at: '2019-01-01',
-            details: {
-              to_location_id: new_location.id,
-            },
-          )
-          create(
-            :event_move_redirect,
-            eventable: move,
-            occurred_at: '2019-01-02',
-            recorded_at: '2019-01-02',
-            details: {
-              to_location_id: old_to_location.id,
-            },
-          )
-        end
+    context 'when it ceases to be a cross-supplier move' do
+      let(:initial_supplier) { create(:supplier, :serco) }
+      let(:receiving_supplier) { create(:supplier, :geoamey) }
+      let(:from_location) { create(:location, :court, suppliers: [initial_supplier]) }
+      let(:old_to_location) { create(:location, :court, suppliers: [receiving_supplier]) }
+      let(:new_location) { create(:location, :court, suppliers: [initial_supplier]) }
+      let(:move) { create(:move, :court_appearance, from_location:, to_location: old_to_location) }
 
-        it 'sends a cross_supplier_move_remove notification to the receiving supplier' do
-          expect(Notifier).to have_received(:prepare_notifications).once.with(topic: move, action_name: 'cross_supplier_remove')
-        end
+      let(:before_post) do
+        # Pre-existing events to make sure we don't send new notifications for all of them
+        create(
+          :event_move_redirect,
+          eventable: move,
+          occurred_at: '2019-01-01',
+          recorded_at: '2019-01-01',
+          details: {
+            to_location_id: new_location.id,
+          },
+        )
+        create(
+          :event_move_redirect,
+          eventable: move,
+          occurred_at: '2019-01-02',
+          recorded_at: '2019-01-02',
+          details: {
+            to_location_id: old_to_location.id,
+          },
+        )
+      end
+
+      it 'requests a cross-supplier removal notification' do
+        expect(Notifier).to have_received(:prepare_notifications).once.with(topic: move, action_name: 'cross_supplier_remove', removal_supplier_ids: [receiving_supplier.id])
       end
     end
   end

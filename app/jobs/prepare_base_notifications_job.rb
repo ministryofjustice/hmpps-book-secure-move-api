@@ -3,11 +3,11 @@
 class PrepareBaseNotificationsJob < ApplicationJob
   include QueueDeterminer
 
-  def perform(topic_id:, action_name:, queue_as:, send_webhooks: true, send_emails: true, only_supplier_id: nil)
+  def perform(topic_id:, action_name:, queue_as:, send_webhooks: true, send_emails: true, only_supplier_id: nil, removal_supplier_ids: nil)
     topic = find_topic(topic_id)
     move = associated_move(topic)
 
-    subscriptions(move, action_name:, only_supplier_id:).find_each do |subscription|
+    subscriptions(move, action_name:, only_supplier_id:, removal_supplier_ids:).find_each do |subscription|
       if send_webhooks && subscription.callback_url.present? && should_webhook?(subscription, move, action_name)
         build_and_send_notifications(subscription, NotificationType::WEBHOOK, topic, action_name, queue_as)
       end
@@ -28,19 +28,22 @@ private
     raise NotImplementedError
   end
 
-  def subscriptions(move, action_name:, only_supplier_id: nil)
+  def subscriptions(move, action_name:, only_supplier_id: nil, removal_supplier_ids: nil)
     # only cross-supplier suppliers get `cross_supplier_add` or `cross_supplier_remove` notifications
     case action_name
     when 'cross_supplier_add'
-      return Subscription.kept.enabled.where(supplier: move.to_location&.suppliers || [])
+      suppliers = move.notifiable_cross_supplier_destination? ? move.to_location.suppliers : []
+      return Subscription.kept.enabled.where(supplier: suppliers)
     when 'cross_supplier_remove'
       notified_sub_ids = Notification.where(topic: move, event_type: 'cross_supplier_move_add').pluck(:subscription_id)
-      return Subscription.kept.enabled.where(id: notified_sub_ids)
+      subscriptions = Subscription.kept.enabled.where(id: notified_sub_ids)
+      # Jobs queued before supplier IDs were included still need to be processed.
+      return removal_supplier_ids.nil? ? subscriptions : subscriptions.where(supplier_id: removal_supplier_ids)
     end
 
     suppliers = [move.supplier || move.suppliers].flatten
 
-    if move.cross_supplier?
+    if move.cross_supplier_to_notifiable_location?
       suppliers += move.to_location&.suppliers || []
     end
 
@@ -58,6 +61,9 @@ private
       type = event_type(action_name, topic, type_id, subscription)
 
       next if type.starts_with?('cross_supplier_') && !notifiable_cross_supplier?(subscription, topic)
+
+      next if type == 'cross_supplier_move_remove' && !active_cross_supplier_move_add?(subscription, topic, type_id)
+      next if action_name == 'cross_supplier_add' && active_cross_supplier_move_add?(subscription, topic, type_id)
 
       create_notification(subscription, type_id, topic, type)
     end

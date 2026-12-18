@@ -149,6 +149,40 @@ RSpec.describe Api::GenericEventsController do
     end
   end
 
+  context 'when a non-redirect event is added to a cross-supplier prison transfer' do
+    let(:initial_supplier) { create(:supplier, :serco) }
+    let(:receiving_supplier) { create(:supplier, :geoamey) }
+    let(:from_location) { create(:location, :prison, suppliers: [initial_supplier]) }
+    let(:to_location) { create(:location, :prison, suppliers: [receiving_supplier]) }
+    let(:move) { create(:move, :prison_transfer, from_location:, to_location:) }
+    let(:headers) do
+      {
+        'CONTENT_TYPE': ApiController::CONTENT_TYPE,
+        'Accept': 'application/vnd.api+json; version=2',
+        'Authorization' => 'Bearer spoofed-token',
+      }
+    end
+
+    it 'does not request a cross-supplier removal' do
+      allow(Notifier).to receive(:prepare_notifications)
+
+      post '/api/events', headers:, as: :json, params: {
+        data: {
+          type: 'events',
+          attributes: {
+            event_type: 'MoveAccept',
+            occurred_at: '2019-06-16T10:20:30+01:00',
+            recorded_at: '2019-06-16T10:20:30+01:00',
+          },
+          relationships: { eventable: { data: { type: 'moves', id: move.id } } },
+        },
+      }
+
+      expect(response).to have_http_status(:created)
+      expect(Notifier).not_to have_received(:prepare_notifications).with(hash_including(topic: move, action_name: 'cross_supplier_remove'))
+    end
+  end
+
   context 'when it is a MoveRedirect' do
     let(:headers) do
       {
@@ -156,6 +190,63 @@ RSpec.describe Api::GenericEventsController do
         'Accept': 'application/vnd.api+json; version=2',
         'Authorization' => 'Bearer spoofed-token',
       }
+    end
+
+    context 'when redirecting a cross-supplier move' do
+      let(:initial_supplier) { create(:supplier, :serco) }
+      let(:receiving_supplier) { create(:supplier, :geoamey) }
+      let(:other_supplier) { create(:supplier) }
+      let(:from_location) { create(:location, :prison, suppliers: [initial_supplier]) }
+
+      [
+        ['prison to the same supplier court', :prison, :court, :receiving_supplier, %w[cross_supplier_add]],
+        ['prison to a different supplier court', :prison, :court, :other_supplier, %w[cross_supplier_add cross_supplier_remove]],
+        ['court to prison', :court, :prison, :receiving_supplier, %w[cross_supplier_remove]],
+        ['prison to another prison', :prison, :prison, :receiving_supplier, %w[cross_supplier_remove]],
+        ['prison to the origin supplier prison', :prison, :prison, :initial_supplier, %w[cross_supplier_remove]],
+        ['court to another court with the same supplier', :court, :court, :receiving_supplier, []],
+        ['court to a different supplier court', :court, :court, :other_supplier, %w[cross_supplier_add cross_supplier_remove]],
+      ].each do |name, old_type, new_type, new_supplier, expected_actions|
+        context "when redirected from #{name}" do
+          let(:old_to_location) { create(:location, old_type, suppliers: [receiving_supplier]) }
+          let(:new_location) { create(:location, new_type, suppliers: [public_send(new_supplier)]) }
+          let(:move_trait) { old_type == :court ? :court_appearance : :prison_transfer }
+          let(:move) { create(:move, move_trait, from_location:, to_location: old_to_location) }
+          let(:new_move_type) { new_type == :court ? 'court_appearance' : 'prison_transfer' }
+
+          it 'requests the appropriate cross-supplier notifications' do
+            allow(Notifier).to receive(:prepare_notifications)
+            post '/api/events', headers:, as: :json, params: {
+              data: {
+                type: 'events',
+                attributes: {
+                  event_type: 'MoveRedirect',
+                  occurred_at: '2019-06-16T10:20:30+01:00',
+                  recorded_at: '2019-06-16T10:20:30+01:00',
+                  details: { move_type: new_move_type },
+                },
+                relationships: {
+                  eventable: { data: { type: 'moves', id: move.id } },
+                  to_location: { data: { type: 'locations', id: new_location.id } },
+                },
+              },
+            }
+
+            expect(response).to have_http_status(:created)
+            expect(move.reload.to_location).to eq(new_location)
+            %w[cross_supplier_add cross_supplier_remove].each do |action|
+              expectation = expect(Notifier)
+              if expected_actions.include?(action)
+                args = { topic: move, action_name: action }
+                args[:removal_supplier_ids] = [receiving_supplier.id] if action == 'cross_supplier_remove'
+                expectation.to have_received(:prepare_notifications).once.with(**args)
+              else
+                expectation.not_to have_received(:prepare_notifications).with(hash_including(topic: move, action_name: action))
+              end
+            end
+          end
+        end
+      end
     end
 
     context 'when the move becomes cross-supplier' do
@@ -210,7 +301,7 @@ RSpec.describe Api::GenericEventsController do
         )
       end
 
-      it 'sends a cross_supplier_move_add notification to the receiving supplier' do
+      it 'requests a cross-supplier add notification' do
         event = GenericEvent::MoveRedirect.order(:created_at).last
         expect(Notifier).to have_received(:prepare_notifications).once.with(topic: move, action_name: 'update')
         expect(Notifier).to have_received(:prepare_notifications).once.with(topic: move, action_name: 'cross_supplier_add')
@@ -270,10 +361,10 @@ RSpec.describe Api::GenericEventsController do
         )
       end
 
-      it 'sends a cross_supplier_move_remove notification to the receiving supplier' do
+      it 'requests a cross-supplier removal notification' do
         event = GenericEvent::MoveRedirect.order(:created_at).last
         expect(Notifier).to have_received(:prepare_notifications).once.with(topic: move, action_name: 'update')
-        expect(Notifier).to have_received(:prepare_notifications).once.with(topic: move, action_name: 'cross_supplier_remove')
+        expect(Notifier).to have_received(:prepare_notifications).once.with(topic: move, action_name: 'cross_supplier_remove', removal_supplier_ids: [receiving_supplier.id])
         expect(Notifier).to have_received(:prepare_notifications).once.with(topic: event, action_name: 'create_event')
       end
     end
