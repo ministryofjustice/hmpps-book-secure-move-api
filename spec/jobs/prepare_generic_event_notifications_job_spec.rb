@@ -51,5 +51,28 @@ RSpec.describe PrepareGenericEventNotificationsJob, type: :job do
 
       expect(NotifyEmailJob).not_to have_received(:perform_later)
     end
+
+    context 'when the destination has a different supplier' do
+      let!(:destination_subscription) { create(:subscription) }
+      let(:destination_supplier) { destination_subscription.supplier }
+
+      [
+        ['court', Location::LOCATION_TYPE_COURT, true],
+        ['prison', Location::LOCATION_TYPE_PRISON, false],
+      ].each do |name, location_type, notification_sent|
+        context "when the destination is a #{name}" do
+          let(:to_location) { create(:location, location_type:, suppliers: [destination_supplier]) }
+          let(:move) { create(:move, from_location: location, to_location:, supplier:) }
+
+          it 'creates a notification for the destination supplier only when the location is eligible' do
+            perform
+
+            expected = [subscription.id]
+            expected << destination_subscription.id if notification_sent
+            expect(Notification.webhooks.pluck(:subscription_id)).to match_array(expected)
+          end
+        end
+      end
+    end
   end
 end

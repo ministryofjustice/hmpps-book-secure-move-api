@@ -129,6 +129,39 @@ RSpec.describe NotifyWebhookJob, type: :job do
     end
   end
 
+  context 'when delivering a cross-supplier move notification' do
+    let(:origin_supplier) { create(:supplier) }
+    let(:subscription) { create(:subscription, :no_email_address) }
+    let(:from_location) { create(:location, :prison, suppliers: [origin_supplier]) }
+    let(:to_location) { create(:location, destination_type, suppliers: [subscription.supplier]) }
+    let(:move) { create(:move, from_location:, to_location:, supplier: origin_supplier) }
+    let(:notification) { create(:notification, :webhook, subscription:, topic: move, event_type:, delivered_at: nil) }
+    let(:response) { instance_double(Faraday::Response, success?: true, status: 202) }
+
+    before do
+      allow(Faraday).to receive(:new).and_return(client)
+      allow(client).to receive(:post).and_return(response)
+    end
+
+    [
+      ['an add when the destination is a prison', 'cross_supplier_move_add', :prison],
+      ['a removal when the destination is a court', 'cross_supplier_move_remove', :court],
+    ].each do |name, type, location_type|
+      context "when processing #{name}" do
+        let(:event_type) { type }
+        let(:destination_type) { location_type }
+
+        it 'delivers the notification' do
+          perform!
+
+          expect(notification.reload).not_to be_discarded
+          expect(notification.delivered_at).to be_present
+          expect(client).to have_received(:post).once
+        end
+      end
+    end
+  end
+
   context 'when notification is discarded' do
     before { notification.discard! }
 
