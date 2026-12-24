@@ -73,6 +73,10 @@ RSpec.describe Person do
       expect(person.errors.messages[:prison_number]).to include('is not a valid prison number')
     end
 
+    it 'does not allow a number made up only of dots' do
+      expect(build(:person, prison_number: '..')).not_to be_valid
+    end
+
     it 'removes spaces around the number' do
       person = create(:person, prison_number: ' A1234BC ')
       expect(person.reload.prison_number).to eq('A1234BC')

@@ -28,12 +28,10 @@ RSpec.describe PrisonerSearchApiClient::LocationDescription, :with_hmpps_authent
   end
 
   describe '.get with a prison_number that contains a space' do
-    let(:response_body) { file_fixture('prisoner_search_api/get_prisoner_404.json').read }
-    let(:response_status) { 404 }
+    before { allow(token).to receive(:get).and_raise(OAuth2::Error.new('Not Found')) }
 
-    it 'encodes the number so that the request is a valid URL' do
-      described_class.get('A1234B C')
-
+    it 'makes a valid request and returns nil when the prisoner is not found' do
+      expect(described_class.get('A1234B C')).to be_nil
       expect(token).to have_received(:get).with('/prisoner/A1234B%20C', anything)
     end
   end
