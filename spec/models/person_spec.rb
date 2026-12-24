@@ -66,6 +66,33 @@ RSpec.describe Person do
       expect(person).not_to be_valid
       expect(person.errors.messages[:prison_number]).to include('is not a valid prison number')
     end
+
+    it 'does not allow a space within the number' do
+      person = build(:person, prison_number: 'A1234B C')
+      expect(person).not_to be_valid
+      expect(person.errors.messages[:prison_number]).to include('is not a valid prison number')
+    end
+
+    it 'does not allow a number made up only of dots' do
+      expect(build(:person, prison_number: '..')).not_to be_valid
+    end
+
+    it 'removes spaces around the number' do
+      person = create(:person, prison_number: ' A1234BC ')
+      expect(person.reload.prison_number).to eq('A1234BC')
+    end
+
+    context 'when an existing person already has an invalid number' do
+      let(:person) { create(:person).tap { |person| person.update_column(:prison_number, 'A1234B C') } }
+
+      it 'allows other details to be updated' do
+        expect(person.update(first_names: 'Finbarr')).to be(true)
+      end
+
+      it 'does not allow a change to another invalid number' do
+        expect(person.update(prison_number: 'A1234B D')).to be(false)
+      end
+    end
   end
 
   # TODO: Remove nomis_prison_number once we remove v1 from our system

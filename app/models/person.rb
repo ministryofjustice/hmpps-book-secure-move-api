@@ -49,7 +49,8 @@ class Person < VersionedModel
 
   validates :last_name, presence: true
   validates :first_names, presence: true
-  validates :prison_number, prison_number: true
+  # Only checked when the number is set or changed, so that people saved before a rule was added can still be updated
+  validates :prison_number, prison_number: true, if: :will_save_change_to_prison_number?
   validate :validate_age
 
   auto_strip_attributes :nomis_prison_number, :prison_number, :criminal_records_office, :police_national_computer

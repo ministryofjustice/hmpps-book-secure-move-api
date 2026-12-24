@@ -61,6 +61,27 @@ RSpec.describe Api::MovesController do
       end
     end
 
+    context 'when a person already has a prison number that contains a space', :with_hmpps_authentication, :with_location_description_api do
+      let(:returned_moves) { JSON.parse(response.body)['data'] }
+
+      before do
+        moves.first.person.update_column(:prison_number, 'A1234B C')
+        # Raises the same error as a real request if the address is not valid, otherwise responds as if the prisoner was not found
+        allow(token).to receive(:get) do |path|
+          URI.parse(path)
+          raise OAuth2::Error, 'Not Found'
+        end
+      end
+
+      it 'still returns all of the moves, without a location description' do
+        post_moves
+
+        expect(response).to have_http_status(:ok)
+        expect(returned_moves.pluck('id')).to match_array(moves.pluck(:id))
+        expect(returned_moves.map { |move| move.dig('attributes', 'prisoner_location_description') }).to all(be_nil)
+      end
+    end
+
     describe 'paginating results' do
       let(:meta_pagination) do
         {

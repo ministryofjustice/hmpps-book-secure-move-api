@@ -13,7 +13,7 @@ module AlertsApiClient
 
       def fetch_response(prison_number)
         AlertsApiClient::Base.get(
-          "/prisoners/#{prison_number}/alerts?isActive=true",
+          "/prisoners/#{ERB::Util.url_encode(prison_number)}/alerts?isActive=true",
         )
       end
 

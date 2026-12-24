@@ -27,6 +27,15 @@ RSpec.describe PrisonerSearchApiClient::LocationDescription, :with_hmpps_authent
     end
   end
 
+  describe '.get with a prison_number that contains a space' do
+    before { allow(token).to receive(:get).and_raise(OAuth2::Error.new('Not Found')) }
+
+    it 'makes a valid request and returns nil when the prisoner is not found' do
+      expect(described_class.get('A1234B C')).to be_nil
+      expect(token).to have_received(:get).with('/prisoner/A1234B%20C', anything)
+    end
+  end
+
   describe '.get without a prison_number' do
     let(:response) { described_class.get(nil) }
 
