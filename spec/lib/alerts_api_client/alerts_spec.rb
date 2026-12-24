@@ -46,5 +46,16 @@ RSpec.describe AlertsApiClient::Alerts, :with_hmpps_authentication do
         expect(response.map(&:symbolize_keys)).to eq client_response
       end
     end
+
+    context 'when the prison number contains a space' do
+      let(:prison_number) { 'A1234B C' }
+      let(:response_body) { '{"content": []}' }
+
+      it 'encodes the number so that the request is a valid URL' do
+        response
+
+        expect(token).to have_received(:get).with('/prisoners/A1234B%20C/alerts?isActive=true', anything)
+      end
+    end
   end
 end

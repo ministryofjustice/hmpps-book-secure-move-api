@@ -26,7 +26,7 @@ module PrisonerSearchApiClient
     private
 
       def fetch_response(prison_number, response_fields: nil)
-        url = "/prisoner/#{prison_number}"
+        url = "/prisoner/#{ERB::Util.url_encode(prison_number)}"
         url += "?responseFields=#{response_fields}" if response_fields
         PrisonerSearchApiClient::Base.get(url)
       end

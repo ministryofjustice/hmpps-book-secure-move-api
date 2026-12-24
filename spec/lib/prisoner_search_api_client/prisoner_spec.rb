@@ -63,6 +63,20 @@ RSpec.describe PrisonerSearchApiClient::Prisoner, :with_hmpps_authentication, :w
     end
   end
 
+  describe 'a prison_number that contains a space' do
+    it 'is encoded when getting the prisoner' do
+      described_class.get('A1234B C')
+
+      expect(token).to have_received(:get).with('/prisoner/A1234B%20C', anything)
+    end
+
+    it 'is encoded when checking for an image' do
+      described_class.facial_image_exists?('A1234B C')
+
+      expect(token).to have_received(:get).with('/prisoner/A1234B%20C?responseFields=currentFacialImageId', anything)
+    end
+  end
+
   describe '.get without a prison_number' do
     let(:response) { described_class.get(nil) }
 

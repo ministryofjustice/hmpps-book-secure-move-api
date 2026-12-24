@@ -165,6 +165,19 @@ RSpec.describe Api::PeopleController do
       it_behaves_like 'an endpoint that responds with error 400'
     end
 
+    context 'with a space in the prison number' do
+      before do
+        person_params[:data][:attributes][:prison_number] = 'A1234B C'
+        post '/api/people', params: person_params, headers:, as: :json
+      end
+
+      it 'returns a validation error and does not create the person' do
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(response_json['errors'].first['detail']).to include('is not a valid prison number')
+        expect(Person.count).to eq(0)
+      end
+    end
+
     context 'with an invalid api version header' do
       let(:headers_with_wrong_version) { headers.merge('Accept': 'application/vnd.api+json; version=9') }
 

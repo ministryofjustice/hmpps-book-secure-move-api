@@ -11,7 +11,7 @@ module PrisonerSearchApiClient
       end
 
       def fetch_response(prison_number)
-        PrisonerSearchApiClient::Base.get("/prisoner/#{prison_number}")
+        PrisonerSearchApiClient::Base.get("/prisoner/#{ERB::Util.url_encode(prison_number)}")
       end
     end
   end
